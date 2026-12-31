@@ -10,7 +10,7 @@ import streamlit as st
 
 from stockscreener.tvchart import PriceLine, pick_start_date, render_chart
 from stockscreener.trading import Book
-from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_mobile, row_marker, start_page
+from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_mobile, page_header, row_marker, start_page
 from stockscreener.universe import load_universe
 
 st.set_page_config(page_title="デモ取引", page_icon="🎮", layout="wide")
@@ -112,7 +112,7 @@ with st.sidebar:
     st.header("② チャート表示")
     shown_tfs, layout_mode, bars, styles = chart_settings()
 
-st.title("🎮 デモ取引")
+page_header("TRADING SIMULATOR", "デモ取引")
 if mode == "チャートで選ぶ":
     with st.expander("📍 開始日をチャートから選ぶ", expanded="demo" not in S):
         pick_tf = st.radio("時間足", TIMEFRAMES, index=1, horizontal=True, key="pick_tf")

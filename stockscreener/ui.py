@@ -75,7 +75,7 @@ def get_prices(version: int = 0):
 
 _CSS = """
 <style>
-.block-container{padding-top:2rem}
+.block-container{padding-top:3.4rem}
 [data-testid="stAppViewContainer"]{
   background: radial-gradient(1200px 600px at 10% -10%, #14264a 0%, #0b1220 55%);
 }
@@ -113,10 +113,22 @@ h2, h3{ color: #bfdbfe; }
   border: 1px solid #1e2f52; border-radius: 12px; overflow: hidden;
 }
 
+/* ---- ページ見出し ---- */
+.ph{ margin: 0 0 1.4rem 0; }
+.ph-eyebrow{ font-size: .72rem; font-weight: 600; letter-spacing: .34em; color: #60a5fa; margin-bottom: .2rem; }
+.ph-title{
+  font-size: 2.3rem; font-weight: 800; letter-spacing: .05em; line-height: 1.25;
+  background: linear-gradient(90deg, #e6edf7 0%, #93c5fd 45%, #22d3ee 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.ph-line{ height: 3px; width: 56px; margin-top: .55rem; border-radius: 2px; background: linear-gradient(90deg, #3b82f6, #22d3ee); }
+
 /* ---- スマホ(幅640px以下) ---- */
 @media (max-width: 640px){
   .block-container{ padding: 3.2rem .8rem 2rem .8rem; }
   h1{ font-size: 1.6rem !important; line-height: 1.25; }
+  .ph-title{ font-size: 1.65rem; }
+  .ph-eyebrow{ font-size: .65rem; }
   h2, h3{ font-size: 1.15rem !important; }
   [data-testid="stMetric"]{ padding: .45rem .7rem; }
   [data-testid="stMetricValue"]{ font-size: 1.25rem !important; }
@@ -132,6 +144,14 @@ h2, h3{ color: #bfdbfe; }
 [data-testid="stElementContainer"]:has(.keep-4), [data-testid="stElementContainer"]:has(.keep-2x){ display: none; }
 </style>
 """
+
+
+def page_header(en: str, ja: str) -> None:
+    """ページの見出し。上に英字の小見出し、その下にグラデーションの題名、下線を付ける。"""
+    st.markdown(
+        f'<div class="ph"><div class="ph-eyebrow">{en}</div><div class="ph-title">{ja}</div><div class="ph-line"></div></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def row_marker(kind: str) -> None:
@@ -188,7 +208,7 @@ def start_page() -> str:
 
     S = st.session_state
     if not S.get("authed"):
-        st.title("🔒 ログイン")
+        page_header("ACCESS", "ログイン")
         with st.form("login"):
             typed = st.text_input("合言葉", type="password")
             if st.form_submit_button("入る", type="primary"):
@@ -200,7 +220,7 @@ def start_page() -> str:
 
     user = S.get("user") or str(st.query_params.get("u", ""))
     if not _USER_RE.match(user):
-        st.title("👤 ユーザー名")
+        page_header("WELCOME", "ユーザー名")
         st.caption("観察銘柄を人ごとに分けて保存するための名前です(登録は不要です)。毎回同じ名前を入力してください。")
         with st.form("who"):
             typed = st.text_input("ユーザー名", max_chars=20, placeholder="例: taro")
@@ -214,7 +234,7 @@ def start_page() -> str:
 
     S.user = user
     with st.sidebar:
-        st.caption(f"👤 {user}")
+        st.caption(f"ユーザー: {user}")
         if st.button("ユーザーを切り替え", key="switch_user"):
             del S["user"]
             st.query_params.clear()

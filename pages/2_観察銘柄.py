@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from stockscreener.tvchart import render_chart
-from stockscreener.ui import chart_settings, get_prices, is_mobile, start_page, user_watchlist
+from stockscreener.ui import chart_settings, get_prices, is_mobile, page_header, start_page, user_watchlist
 from stockscreener.watchlist import DEFAULT_FOLDER, Watchlist
 
 st.set_page_config(page_title="観察銘柄", page_icon="⭐", layout="wide")
@@ -34,7 +34,7 @@ with st.sidebar:
     st.header("② チャート表示")
     shown_tfs, layout_mode, bars, styles = chart_settings()
 
-st.title("⭐ 観察銘柄")
+page_header("WATCHLIST", "観察銘柄")
 items = wl.folders.get(folder, [])
 if not items:
     st.info(f"「{folder}」に銘柄がありません。スクリーナーの「観察銘柄に保存」から追加できます。")
