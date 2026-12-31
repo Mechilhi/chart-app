@@ -1,0 +1,189 @@
+"""デモ取引: 過去のチャートを1本ずつ進めながら、買い・売りの保有株数を変えて損益を確認する。"""
+from __future__ import annotations
+
+import unicodedata
+from copy import deepcopy
+from datetime import timedelta
+
+import pandas as pd
+import streamlit as st
+
+from stockscreener.chart import build_chart
+from stockscreener.trading import Book
+from stockscreener.ui import chart_settings, get_prices, start_page
+from stockscreener.universe import load_universe
+
+st.set_page_config(page_title="デモ取引", page_icon="🎮", layout="wide")
+start_page()
+
+universe = load_universe()
+prices = get_prices(st.session_state.get("price_version", 0))
+names = dict(zip(universe["code"], universe["name"]))
+codes = [c for c in universe["code"] if f"{c}.T" in prices]
+if not codes:
+    st.info("株価データがありません。スクリーナーのページで「株価を更新」を押してください。")
+    st.stop()
+
+S = st.session_state
+
+
+def start_demo(code: str, start: pd.Timestamp) -> None:
+    daily = prices[f"{code}.T"]
+    idx = int(daily.index.searchsorted(start))
+    S.demo = dict(code=code, cursor=min(idx, len(daily) - 1), book=Book(), hist=[], snaps=[])
+    S.demo["start"] = S.demo["cursor"]
+    S.demo["hist"].append((daily.index[S.demo["cursor"]], 0.0))
+    S.in_long = S.in_short = 0
+
+
+def advance(n: int) -> None:
+    d = S.demo
+    daily = prices[f"{d['code']}.T"]
+    for _ in range(n):
+        if d["cursor"] >= len(daily) - 1:
+            break
+        # 進める前の状態(その日の注文を含む)を保存しておく
+        d["snaps"].append((d["cursor"], deepcopy(d["book"]), list(d["hist"])))
+        d["cursor"] += 1
+        close = float(daily["Close"].iloc[d["cursor"]])
+        d["hist"].append((daily.index[d["cursor"]], d["book"].total(close)))
+
+
+def back(n: int) -> None:
+    """n日前の終了時点の状態に戻す。戻した先より後の注文・損益は破棄される。"""
+    d = S.demo
+    target = max(d["cursor"] - n, d["start"])
+    while d["snaps"]:
+        cursor, book, hist = d["snaps"].pop()
+        if cursor <= target:
+            d["cursor"], d["book"], d["hist"] = cursor, book, hist
+            break
+    S.in_long, S.in_short = d["book"].long.qty, d["book"].short.qty
+
+
+def apply_order(long_t: int, short_t: int) -> None:
+    d = S.demo
+    daily = prices[f"{d['code']}.T"]
+    date, close = daily.index[d["cursor"]], float(daily["Close"].iloc[d["cursor"]])
+    d["book"].set_long(int(long_t), close, date)
+    d["book"].set_short(int(short_t), close, date)
+    d["hist"][-1] = (date, d["book"].total(close))
+
+
+def close_all() -> None:
+    S.in_long = S.in_short = 0
+    apply_order(0, 0)
+
+
+# ---------------- サイドバー ----------------
+with st.sidebar:
+    st.header("① 銘柄と開始日")
+    default_code = S.get("demo_code", codes[0])
+    typed = unicodedata.normalize("NFKC", st.text_input("コードで検索(4桁)", placeholder="例: 7203", max_chars=4)).strip().upper()
+    if typed and typed in codes:
+        default_code = typed
+    elif typed:
+        st.warning(f"{typed} は対象銘柄(日経225・JPX400)にありません。")
+    code = st.selectbox(
+        "銘柄(一覧から選択)", codes, index=codes.index(default_code) if default_code in codes else 0,
+        format_func=lambda c: f"{c} {names.get(c, '')}",
+    )
+    daily_all = prices[f"{code}.T"]
+    first, last = daily_all.index[0].date(), daily_all.index[-1].date()
+    # SMA300(月足は25年分)に十分な履歴を持てるよう、既定は約3年前
+    default_start = max(first + timedelta(days=400), last - timedelta(days=3 * 365))
+    start = st.date_input("開始日", value=min(default_start, last), min_value=first, max_value=last)
+    if st.button("この条件で開始 / やり直す", type="primary", width="stretch"):
+        start_demo(code, pd.Timestamp(start))
+        st.rerun()
+
+    st.header("② チャート表示")
+    shown_tfs, layout_mode, bars, styles = chart_settings()
+
+st.title("🎮 デモ取引")
+if "demo" not in S:
+    st.info("左で銘柄と開始日を選び、「この条件で開始」を押してください。開始日より先のチャートは表示されません。")
+    st.stop()
+
+d = S.demo
+daily = prices[f"{d['code']}.T"]
+cursor = d["cursor"]
+visible = daily.iloc[: cursor + 1]
+date, close = visible.index[-1], float(visible["Close"].iloc[-1])
+book: Book = d["book"]
+at_end = cursor >= len(daily) - 1
+
+# ---------------- 損益サマリー ----------------
+st.subheader(f"{d['code']}  {names.get(d['code'], '')}")
+m = st.columns(5)
+m[0].metric("現在日", date.strftime("%Y-%m-%d"))
+m[1].metric("終値", f"{close:,.1f}")
+m[2].metric("確定損益", f"{book.realized:,.0f}")
+m[3].metric("含み損益", f"{book.unrealized(close):,.0f}")
+m[4].metric("合計損益", f"{book.total(close):,.0f}", delta=f"{book.total(close):,.0f}")
+
+p = st.columns(2)
+for col, label, side, pnl in (
+    (p[0], "買い", book.long, (close - book.long.avg) * book.long.qty),
+    (p[1], "売り", book.short, (book.short.avg - close) * book.short.qty),
+):
+    col.markdown(
+        f"**{label}** {side.qty:,} 株　平均 {side.avg:,.1f}　含み損益 **{pnl:,.0f}**"
+        if side.qty else f"**{label}** 保有なし"
+    )
+
+# ---------------- 操作 ----------------
+ctl = st.columns([3.2, 3.8])
+with ctl[0]:
+    st.markdown("**足を進める / 戻る**")
+    b = st.columns(4)
+    for col, label, n in zip(b, ["+1日", "+5日", "+20日", "+60日"], [1, 5, 20, 60]):
+        col.button(label, on_click=advance, args=(n,), disabled=at_end, width="stretch", key=f"adv{n}")
+    at_start = cursor <= d["start"]
+    b = st.columns(4)
+    for col, label, n in zip(b, ["-1日", "-5日", "-20日", "-60日"], [1, 5, 20, 60]):
+        col.button(label, on_click=back, args=(n,), disabled=at_start, width="stretch", key=f"back{n}")
+    if not at_start:
+        st.caption("戻すと、戻した先より後の注文と損益は取り消されます。")
+    if at_end:
+        st.caption("データの最終日です。")
+with ctl[1]:
+    st.markdown("**保有株数を変更**(現在の終値で約定)")
+    with st.form("order", border=False):
+        f = st.columns([1, 1, 1])
+        long_t = f[0].number_input("買い保有", 0, 10_000_000, key="in_long", step=100)
+        short_t = f[1].number_input("売り保有", 0, 10_000_000, key="in_short", step=100)
+        f[2].markdown("&nbsp;")
+        ordered = f[2].form_submit_button("反映", type="primary", width="stretch")
+    if ordered:
+        apply_order(long_t, short_t)
+        st.rerun()
+    st.button("全決済", on_click=close_all)
+
+# ---------------- チャート ----------------
+if not shown_tfs:
+    st.info("表示する時間足を選択してください。")
+else:
+    cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st] * len(shown_tfs)
+    for col, tf in zip(cols, shown_tfs):
+        fig = build_chart(visible, tf, f"{d['code']} {names.get(d['code'], '')}", bars[tf], styles)
+        if book.long.qty:
+            fig.add_hline(y=book.long.avg, line=dict(color="#ef4444", dash="dash", width=1),
+                          annotation_text="買い平均", annotation_position="top left")
+        if book.short.qty:
+            fig.add_hline(y=book.short.avg, line=dict(color="#38bdf8", dash="dash", width=1),
+                          annotation_text="売り平均", annotation_position="bottom left")
+        col.plotly_chart(fig, width="stretch", key=f"demo_chart_{tf}")
+
+# ---------------- 履歴 ----------------
+h1, h2 = st.columns([1.6, 1])
+with h1:
+    st.markdown("**合計損益の推移**")
+    hist = pd.DataFrame(d["hist"], columns=["日付", "合計損益"]).set_index("日付")
+    st.line_chart(hist, height=220)
+with h2:
+    st.markdown("**取引履歴**")
+    if book.log:
+        st.dataframe(pd.DataFrame(book.log[::-1]), hide_index=True, height=220, width="stretch")
+    else:
+        st.caption("まだ取引はありません。")
