@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from stockscreener.tvchart import render_chart
-from stockscreener.ui import chart_settings, get_prices, start_page, user_watchlist
+from stockscreener.ui import chart_settings, get_prices, is_mobile, start_page, user_watchlist
 from stockscreener.watchlist import DEFAULT_FOLDER, Watchlist
 
 st.set_page_config(page_title="観察銘柄", page_icon="⭐", layout="wide")
@@ -40,12 +40,13 @@ if not items:
     st.info(f"「{folder}」に銘柄がありません。スクリーナーの「観察銘柄に保存」から追加できます。")
     st.stop()
 
+mobile = is_mobile()
 left, right = st.columns([1, 3.2], gap="medium")
 df = pd.DataFrame(items).rename(columns={"code": "コード", "name": "銘柄名", "added": "追加日", "note": "メモ"})
 with left:
     st.subheader(f"{folder}  {len(df)} 件")
     event = st.dataframe(
-        df[["コード", "銘柄名", "追加日", "メモ"]], hide_index=True, width="stretch", height=560,
+        df[["コード", "銘柄名", "追加日", "メモ"]], hide_index=True, width="stretch", height=280 if mobile else 560,
         on_select="rerun", selection_mode="single-row",
     )
 
@@ -70,7 +71,7 @@ with right:
         wl.remove(folder, code)
         st.rerun()
     if not rows:
-        st.caption("左の一覧から銘柄を選ぶとチャートが切り替わります(現在は先頭の銘柄)。")
+        st.caption("一覧から銘柄を選ぶとチャートが切り替わります(現在は先頭の銘柄)。")
     if daily is None:
         st.info("この銘柄の株価データがありません。")
     elif not shown_tfs:
@@ -79,4 +80,4 @@ with right:
         cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st.container() for _ in shown_tfs]
         for col, tf in zip(cols, shown_tfs):
             with col:
-                render_chart(daily, tf, f"{code} {nm}", bars[tf], styles)
+                render_chart(daily, tf, f"{code} {nm}", bars[tf], styles, height=380 if mobile else 460)

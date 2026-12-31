@@ -112,8 +112,40 @@ h2, h3{ color: #bfdbfe; }
 [data-testid="stDataFrame"], [data-testid="stPlotlyChart"]{
   border: 1px solid #1e2f52; border-radius: 12px; overflow: hidden;
 }
+
+/* ---- スマホ(幅640px以下) ---- */
+@media (max-width: 640px){
+  .block-container{ padding: 3.2rem .8rem 2rem .8rem; }
+  h1{ font-size: 1.6rem !important; line-height: 1.25; }
+  h2, h3{ font-size: 1.15rem !important; }
+  [data-testid="stMetric"]{ padding: .45rem .7rem; }
+  [data-testid="stMetricValue"]{ font-size: 1.25rem !important; }
+  [data-testid="stMetricLabel"]{ font-size: .75rem; }
+  /* 目印(keep-*)を付けた列の並びは、縦に積まず横に並べる */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .keep-4),
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .keep-2x){ flex-direction: row !important; flex-wrap: wrap !important; gap: .4rem !important; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .keep-4) > [data-testid="stColumn"],
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .keep-4) > [data-testid="column"]{ min-width: 0 !important; flex: 1 1 22% !important; width: auto !important; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .keep-2x) > [data-testid="stColumn"],
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] > [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"] .keep-2x) > [data-testid="column"]{ min-width: calc(50% - .4rem) !important; flex: 1 1 calc(50% - .4rem) !important; width: auto !important; }
+}
+[data-testid="stElementContainer"]:has(.keep-4), [data-testid="stElementContainer"]:has(.keep-2x){ display: none; }
 </style>
 """
+
+
+def row_marker(kind: str) -> None:
+    """この列の並びを、スマホでも横並びにする目印。kind は "4"(4等分) または "2x"(2列で折り返し)。最初の列の中で呼ぶ。"""
+    st.markdown(f'<span class="keep-{kind}"></span>', unsafe_allow_html=True)
+
+
+def is_mobile() -> bool:
+    """スマホ(iPhone・Android の端末)からのアクセスか。iPad などの大きい画面は含めない。"""
+    try:
+        ua = st.context.headers.get("User-Agent", "")
+    except Exception:
+        return False
+    return ("iPhone" in ua) or ("Android" in ua and "Mobile" in ua)
 
 
 def apply_style() -> None:

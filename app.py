@@ -6,7 +6,7 @@ import streamlit as st
 from stockscreener.tvchart import render_chart
 from stockscreener.prices import update_prices
 from stockscreener.screening import CONDITIONS, screen
-from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_server, start_page, user_watchlist
+from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_mobile, is_server, start_page, user_watchlist
 from stockscreener.universe import load_universe
 
 st.set_page_config(page_title="株式スクリーナー", page_icon="📈", layout="wide")
@@ -86,6 +86,7 @@ if result is None:
     st.stop()
 
 df_res = result["df"]
+mobile = is_mobile()
 left, right = st.columns([1, 3.2], gap="medium")
 
 with left:
@@ -95,7 +96,8 @@ with left:
         st.info("条件を満たす銘柄はありません。")
         st.stop()
     event = st.dataframe(
-        df_res, hide_index=True, width="stretch", height=620,
+        df_res[["コード", "銘柄名", "終値"]] if mobile else df_res,
+        hide_index=True, width="stretch", height=300 if mobile else 620,
         on_select="rerun", selection_mode="single-row",
         column_config={"終値": st.column_config.NumberColumn(format="%.1f")},
     )
@@ -124,11 +126,11 @@ with right:
             n = wl.add(target, list(zip(df_res["コード"], df_res["銘柄名"])), note=f"{result['tf']} {result['cond'][:4]}")
             st.toast(f"{n} 件を「{target}」に保存しました(登録済みは除く)")
     if not rows:
-        st.caption("左の一覧から銘柄を選ぶとチャートが切り替わります(現在は先頭の銘柄)。")
+        st.caption("一覧から銘柄を選ぶとチャートが切り替わります(現在は先頭の銘柄)。")
     if daily is None or not shown_tfs:
         st.info("表示する時間足を選択してください。" if daily is not None else "株価データがありません。")
     else:
         cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st.container() for _ in shown_tfs]
         for col, tf in zip(cols, shown_tfs):
             with col:
-                render_chart(daily, tf, f"{code} {name}", bars[tf], styles)
+                render_chart(daily, tf, f"{code} {name}", bars[tf], styles, height=380 if mobile else 460)

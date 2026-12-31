@@ -10,7 +10,7 @@ import streamlit as st
 
 from stockscreener.tvchart import PriceLine, pick_start_date, render_chart
 from stockscreener.trading import Book
-from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, start_page
+from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_mobile, row_marker, start_page
 from stockscreener.universe import load_universe
 
 st.set_page_config(page_title="デモ取引", page_icon="🎮", layout="wide")
@@ -119,11 +119,11 @@ if mode == "チャートで選ぶ":
         cur = S.get("start_picker")
         pick_start_date(
             daily_all, pick_tf, code, f"{code} {names.get(code, '')}",
-            {"日足": 500, "週足": 300, "月足": 200}[pick_tf], styles,
+            {"日足": 500, "週足": 300, "月足": 200}[pick_tf], styles, height=380 if mobile else 460,
             selected=cur["date"] if cur and cur.get("code") == code else None,
         )
 if "demo" not in S:
-    st.info("左で銘柄と開始日を選び、「この条件で開始」を押してください。開始日より先のチャートは表示されません。")
+    st.info("サイドバー(スマホは左上の「>>」)で銘柄と開始日を選び、「この条件で開始」を押してください。開始日より先のチャートは表示されません。")
     st.stop()
 
 d = S.demo
@@ -136,7 +136,10 @@ at_end = cursor >= len(daily) - 1
 
 # ---------------- 損益サマリー ----------------
 st.subheader(f"{d['code']}  {names.get(d['code'], '')}")
+mobile = is_mobile()
 m = st.columns(5)
+with m[0]:
+    row_marker("2x")
 m[0].metric("現在日", date.strftime("%Y-%m-%d"))
 m[1].metric("終値", f"{close:,.1f}")
 m[2].metric("確定損益", f"{book.realized:,.0f}")
@@ -158,10 +161,14 @@ ctl = st.columns([3.2, 3.8])
 with ctl[0]:
     st.markdown("**足を進める / 戻る**")
     b = st.columns(4)
+    with b[0]:
+        row_marker("4")
     for col, label, n in zip(b, ["+1日", "+5日", "+20日", "+60日"], [1, 5, 20, 60]):
         col.button(label, on_click=advance, args=(n,), disabled=at_end, width="stretch", key=f"adv{n}")
     at_start = cursor <= d["start"]
     b = st.columns(4)
+    with b[0]:
+        row_marker("4")
     for col, label, n in zip(b, ["-1日", "-5日", "-20日", "-60日"], [1, 5, 20, 60]):
         col.button(label, on_click=back, args=(n,), disabled=at_start, width="stretch", key=f"back{n}")
     if not at_start:
@@ -174,7 +181,8 @@ with ctl[1]:
         f = st.columns([1, 1, 1])
         long_t = f[0].number_input("買い保有", 0, 10_000_000, key="in_long", step=100)
         short_t = f[1].number_input("売り保有", 0, 10_000_000, key="in_short", step=100)
-        f[2].markdown("&nbsp;")
+        if not mobile:
+            f[2].markdown("&nbsp;")  # PCでは「反映」ボタンを入力欄の高さにそろえる
         ordered = f[2].form_submit_button("反映", type="primary", width="stretch")
     if ordered:
         apply_order(long_t, short_t)
@@ -193,7 +201,8 @@ else:
         avg_lines.append(PriceLine(book.short.avg, "#38bdf8", "売り平均"))
     for col, tf in zip(cols, shown_tfs):
         with col:
-            render_chart(visible, tf, f"{d['code']} {names.get(d['code'], '')}", bars[tf], styles, avg_lines)
+            render_chart(visible, tf, f"{d['code']} {names.get(d['code'], '')}", bars[tf], styles, avg_lines,
+                         height=380 if mobile else 460)
 
 # ---------------- 履歴 ----------------
 h1, h2 = st.columns([1.6, 1])

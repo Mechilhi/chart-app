@@ -93,8 +93,10 @@ _TEMPLATE = """<!doctype html>
   #chart { position:absolute; inset:0; }
   #legend { position:absolute; left:10px; top:6px; z-index:5; pointer-events:none; color:#c7d2e8; font-size:12px; line-height:1.55; max-width:calc(100% - 80px); }
   #legend .title { font-size:14px; font-weight:700; color:#e6edf7; }
-  #legend .ohlc span { margin-right:8px; }
-  #legend .sma span { margin-right:9px; white-space:nowrap; }
+    #legend .ohlc { display:flex; flex-wrap:wrap; gap:0 8px; }
+  #legend .sma { display:flex; flex-wrap:wrap; gap:0 9px; }
+  #legend .sma span { white-space:nowrap; }
+  @media (max-width:520px){ #legend { font-size:10.5px; line-height:1.4; max-width:calc(100% - 64px); } #legend .title { font-size:12px; } }
 </style></head>
 <body>
 <div id="wrap"><div id="chart"></div><div id="legend"></div></div>
@@ -145,13 +147,14 @@ chart.timeScale().setVisibleLogicalRange({ from: n - D.bars, to: n + 6 });
 // 凡例(十字カーソルの位置の値。カーソルが無いときは最新の値)
 const legend = document.getElementById("legend");
 const fmt = v => (v === undefined || v === null) ? "-" : v.toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-function render(c, vals) {
+function render(c, vals, hover) {
   let ohlc = "";
   if (c) {
     const col = c.close >= c.open ? UP : DOWN;
     ohlc = `<div class="ohlc" style="color:${col}"><span>始 ${fmt(c.open)}</span><span>高 ${fmt(c.high)}</span><span>安 ${fmt(c.low)}</span><span>終 ${fmt(c.close)}</span></div>`;
   }
-  const sma = D.lines.map((l, i) => `<span style="color:${l.color}">${l.name} ${fmt(vals[i])}</span>`).join("");
+  const narrow = el.clientWidth < 520;
+  const sma = (narrow && !hover) ? "" : D.lines.map((l, i) => `<span style="color:${l.color}">${l.name} ${fmt(vals[i])}</span>`).join("");
   legend.innerHTML = `<div class="title">__TITLE__</div>${ohlc}<div class="sma">${sma}</div>`;
 }
 const last = D.candles[n - 1];
@@ -160,7 +163,7 @@ render(last, lastVals);
 chart.subscribeCrosshairMove(param => {
   if (!param.time || !param.seriesData.get(candle)) { render(last, lastVals); return; }
   const c = param.seriesData.get(candle);
-  render(c, lineSeries.map(s => { const d = param.seriesData.get(s); return d ? d.value : undefined; }));
+  render(c, lineSeries.map(s => { const d = param.seriesData.get(s); return d ? d.value : undefined; }), true);
 });
 </script></body></html>
 """

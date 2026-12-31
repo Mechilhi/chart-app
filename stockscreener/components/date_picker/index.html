@@ -8,7 +8,9 @@
   #legend { position:absolute; left:10px; top:6px; z-index:5; pointer-events:none; color:#c7d2e8; font-size:12px; line-height:1.55; max-width:calc(100% - 80px); }
   #legend .title { font-size:14px; font-weight:700; color:#e6edf7; }
   #legend .hint { color:#7dd3fc; }
-  #legend .sma span { margin-right:9px; white-space:nowrap; }
+  #legend .sma { display:flex; flex-wrap:wrap; gap:0 9px; }
+  #legend .sma span { white-space:nowrap; }
+  @media (max-width:520px){ #legend { font-size:10.5px; line-height:1.4; max-width:calc(100% - 64px); } #legend .title { font-size:12px; } }
 </style></head>
 <body>
 <div id="wrap"><div id="chart"></div><div id="legend"></div></div>
@@ -58,9 +60,10 @@ function build(a) {
   chart.timeScale().setVisibleLogicalRange({ from: n - a.bars, to: n + 6 });
 
   const legend = document.getElementById("legend");
-  const render = (c, vals) => {
+  const render = (c, vals, hover) => {
     const ohlc = c ? `<div style="color:${c.close >= c.open ? UP : DOWN}">始 ${fmt(c.open)}　高 ${fmt(c.high)}　安 ${fmt(c.low)}　終 ${fmt(c.close)}</div>` : "";
-    const sma = a.lines.map((l, i) => `<span style="color:${l.color}">${l.name} ${fmt(vals[i])}</span>`).join("");
+    const narrow = document.getElementById("chart").clientWidth < 520;
+    const sma = (narrow && !hover) ? "" : a.lines.map((l, i) => `<span style="color:${l.color}">${l.name} ${fmt(vals[i])}</span>`).join("");
     legend.innerHTML = `<div class="title">${a.title}</div><div class="hint">▶ 開始したい足をクリック/タップ</div>${ohlc}<div class="sma">${sma}</div>`;
   };
   const last = a.candles[n - 1];
@@ -69,7 +72,7 @@ function build(a) {
   chart.subscribeCrosshairMove(p => {
     const c = p.time ? p.seriesData.get(candle) : null;
     if (!c) { render(last, lastVals); return; }
-    render(c, lineSeries.map(s => { const d = p.seriesData.get(s); return d ? d.value : undefined; }));
+    render(c, lineSeries.map(s => { const d = p.seriesData.get(s); return d ? d.value : undefined; }), true);
   });
 
   chart.subscribeClick(p => {
