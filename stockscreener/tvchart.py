@@ -5,13 +5,15 @@ TradingView と同じ操作ができる。
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import dataclass
+from pathlib import Path
 
 import pandas as pd
 import streamlit.components.v1 as components
 
-from .prices import resample
+from .prices import RULES, resample
 from .screening import add_sma
 
 LIB_URL = "https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"
@@ -50,18 +52,30 @@ class PriceLine:
     title: str
 
 
-def _payload(df_daily: pd.DataFrame, timeframe: str, bars: int, styles: list[SmaStyle]) -> dict:
+def _payload(
+    df_daily: pd.DataFrame, timeframe: str, bars: int, styles: list[SmaStyle],
+    history: int | None = None, with_dates: bool = False,
+) -> dict:
     df = resample(df_daily, timeframe)
+    if with_dates:
+        # 週足・月足の各足が、実際に終わった営業日(休日で週末・月末とずれることがある)
+        rule = RULES[timeframe]
+        dates = pd.Series(df_daily.index, index=df_daily.index)
+        last = dates if rule is None else dates.resample(rule).max()
+        df = df.assign(_d=last.reindex(df.index))
     shown = sorted((s for s in styles if s.show), key=lambda s: s.period)
     df = add_sma(df, sorted({s.period for s in shown}))
     # 画面に出す本数(bars)より前も、左へスクロールして見られるよう余分に渡す
-    df = df.tail(max(bars * 3, bars + 300))
+    df = df.tail(history or max(bars * 3, bars + 300))
     times = df.index.strftime("%Y-%m-%d")
 
     candles = [
         {"time": t, "open": round(o, 2), "high": round(h, 2), "low": round(lo, 2), "close": round(c, 2)}
         for t, o, h, lo, c in zip(times, df["Open"], df["High"], df["Low"], df["Close"])
     ]
+    if with_dates:
+        for cd, d in zip(candles, df["_d"].dt.strftime("%Y-%m-%d")):
+            cd["d"] = d
     lines = []
     for s in shown:
         col = df[f"SMA{s.period}"]
@@ -174,3 +188,31 @@ def render_chart(
         .replace("__TITLE__", (f"{title}　{timeframe}").replace("<", "&lt;").replace(">", "&gt;"))
     )
     components.html(html, height=height + 4)
+
+
+# ---------------- 開始日をチャートから選ぶ ----------------
+_date_picker = components.declare_component(
+    "date_picker", path=str(Path(__file__).resolve().parent / "components" / "date_picker")
+)
+
+
+def pick_start_date(
+    df_daily: pd.DataFrame,
+    timeframe: str,
+    code: str,
+    title: str,
+    bars: int,
+    styles: list[SmaStyle],
+    selected: str | None = None,
+    height: int = 460,
+    key: str = "start_picker",
+) -> dict | None:
+    """チャートをクリック/タップした足の最終営業日を返す。{"date", "code", "tf"} または None。"""
+    data = _payload(df_daily, timeframe, bars, styles, history=3000, with_dates=True)
+    sig = hashlib.md5(json.dumps([code, timeframe, data["lines"], len(data["candles"]), data["candles"][-1]],
+                                 ensure_ascii=False).encode()).hexdigest()
+    return _date_picker(
+        key=key, default=None, sig=sig, selected=selected, height=height, code=code, tf=timeframe,
+        title=f"{title}　{timeframe}".replace("<", "&lt;").replace(">", "&gt;"),
+        up=UP_COLOR, down=DOWN_COLOR, **data,
+    )

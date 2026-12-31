@@ -98,6 +98,7 @@ h2, h3{ color: #bfdbfe; }
   box-shadow: 0 4px 14px rgba(8, 16, 36, .45);
 }
 [data-testid="stMetricLabel"]{ color: #93c5fd; }
+[data-testid="stMetricValue"]{ font-size: 1.6rem; }
 .stButton > button, [data-testid="stFormSubmitButton"] > button{
   border-radius: 10px; border: 1px solid #25407a; background: #112145; color: #dbeafe;
   transition: all .15s ease;

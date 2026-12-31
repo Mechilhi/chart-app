@@ -1,0 +1,103 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<style>
+  html, body { margin:0; padding:0; background:#0b1220; overflow:hidden; font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  #wrap { position:relative; width:100%; border:1px solid #1e2f52; border-radius:12px; overflow:hidden; box-sizing:border-box; }
+  #chart { position:absolute; inset:0; }
+  #legend { position:absolute; left:10px; top:6px; z-index:5; pointer-events:none; color:#c7d2e8; font-size:12px; line-height:1.55; max-width:calc(100% - 80px); }
+  #legend .title { font-size:14px; font-weight:700; color:#e6edf7; }
+  #legend .hint { color:#7dd3fc; }
+  #legend .sma span { margin-right:9px; white-space:nowrap; }
+</style></head>
+<body>
+<div id="wrap"><div id="chart"></div><div id="legend"></div></div>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script>
+// Streamlit カスタムコンポーネントの通信(postMessage)
+const send = (type, data) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), "*");
+let chart = null, candle = null, lineSeries = [], sig = null, args = null, dateOf = {}, timeIdx = {};
+
+const keyOf = t => (typeof t === "object" && t !== null)
+  ? `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}` : t;
+const fmt = v => (v === undefined || v === null) ? "-" : v.toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function build(a) {
+  document.getElementById("chart").innerHTML = "";
+  if (chart) chart.remove();
+  const UP = a.up, DOWN = a.down;
+  chart = LightweightCharts.createChart(document.getElementById("chart"), {
+    autoSize: true,
+    layout: { background: { type: "solid", color: "#0b1220" }, textColor: "#9fb0cf", fontSize: 12 },
+    grid: { vertLines: { color: "#142039" }, horzLines: { color: "#142039" } },
+    crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+    rightPriceScale: { borderColor: "#1e2f52", scaleMargins: { top: 0.2, bottom: 0.08 } },
+    timeScale: { borderColor: "#1e2f52", rightOffset: 6, minBarSpacing: 0.3 },
+    localization: { dateFormat: "yyyy/MM/dd" },
+    handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+    handleScale: { mouseWheel: true, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
+    kineticScroll: { touch: true, mouse: false },
+  });
+  candle = chart.addCandlestickSeries({
+    upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
+    priceFormat: { type: "price", precision: 1, minMove: 0.1 },
+  });
+  candle.setData(a.candles);
+  dateOf = {}; timeIdx = {};
+  a.candles.forEach((c, i) => { dateOf[c.time] = c.d; timeIdx[c.time] = i; });
+
+  lineSeries = a.lines.map(l => {
+    const s = chart.addLineSeries({ color: l.color, lineWidth: l.width, priceLineVisible: false,
+      lastValueVisible: false, crosshairMarkerVisible: false,
+      priceFormat: { type: "price", precision: 1, minMove: 0.1 } });
+    s.setData(l.data);
+    return s;
+  });
+
+  const n = a.candles.length;
+  chart.timeScale().setVisibleLogicalRange({ from: n - a.bars, to: n + 6 });
+
+  const legend = document.getElementById("legend");
+  const render = (c, vals) => {
+    const ohlc = c ? `<div style="color:${c.close >= c.open ? UP : DOWN}">始 ${fmt(c.open)}　高 ${fmt(c.high)}　安 ${fmt(c.low)}　終 ${fmt(c.close)}</div>` : "";
+    const sma = a.lines.map((l, i) => `<span style="color:${l.color}">${l.name} ${fmt(vals[i])}</span>`).join("");
+    legend.innerHTML = `<div class="title">${a.title}</div><div class="hint">▶ 開始したい足をクリック/タップ</div>${ohlc}<div class="sma">${sma}</div>`;
+  };
+  const last = a.candles[n - 1];
+  const lastVals = a.lines.map(l => l.data.length ? l.data[l.data.length - 1].value : undefined);
+  render(last, lastVals);
+  chart.subscribeCrosshairMove(p => {
+    const c = p.time ? p.seriesData.get(candle) : null;
+    if (!c) { render(last, lastVals); return; }
+    render(c, lineSeries.map(s => { const d = p.seriesData.get(s); return d ? d.value : undefined; }));
+  });
+
+  chart.subscribeClick(p => {
+    if (!p.time) return;
+    const c = p.seriesData.get(candle);
+    if (!c) return;
+    const t = keyOf(p.time);
+    send("streamlit:setComponentValue", { dataType: "json",
+      value: { date: dateOf[t], code: a.code, tf: a.tf, nonce: Date.now() } });
+  });
+}
+
+function mark(a) {
+  // 選択中の日付(以降で最初の足)に矢印を表示
+  if (!candle) return;
+  if (!a.selected) { candle.setMarkers([]); return; }
+  const c = a.candles.find(c => c.d >= a.selected);
+  candle.setMarkers(c ? [{ time: c.time, position: "belowBar", color: "#38bdf8", shape: "arrowUp", text: "開始" }] : []);
+}
+
+window.addEventListener("message", e => {
+  if (!e.data || e.data.type !== "streamlit:render") return;
+  const a = e.data.args;
+  const h = a.height;
+  document.getElementById("wrap").style.height = h + "px";
+  if (a.sig !== sig) { sig = a.sig; build(a); }   // 銘柄・時間足・線の設定が変わったときだけ作り直す(ズーム状態を保つ)
+  mark(a);
+  send("streamlit:setFrameHeight", { height: h + 4 });
+});
+send("streamlit:componentReady", { apiVersion: 1 });
+</script></body></html>

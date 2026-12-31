@@ -8,9 +8,9 @@ from datetime import timedelta
 import pandas as pd
 import streamlit as st
 
-from stockscreener.tvchart import PriceLine, render_chart
+from stockscreener.tvchart import PriceLine, pick_start_date, render_chart
 from stockscreener.trading import Book
-from stockscreener.ui import chart_settings, get_prices, start_page
+from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, start_page
 from stockscreener.universe import load_universe
 
 st.set_page_config(page_title="デモ取引", page_icon="🎮", layout="wide")
@@ -92,15 +92,36 @@ with st.sidebar:
     first, last = daily_all.index[0].date(), daily_all.index[-1].date()
     # SMA300(月足は25年分)に十分な履歴を持てるよう、既定は約3年前
     default_start = max(first + timedelta(days=400), last - timedelta(days=3 * 365))
-    start = st.date_input("開始日", value=min(default_start, last), min_value=first, max_value=last)
-    if st.button("この条件で開始 / やり直す", type="primary", width="stretch"):
-        start_demo(code, pd.Timestamp(start))
+    mode = st.radio("開始日の指定方法", ["日付を入力", "チャートで選ぶ"], horizontal=True)
+    start_ts = None
+    if mode == "日付を入力":
+        start = st.date_input("開始日", value=min(default_start, last), min_value=first, max_value=last)
+        start_ts = pd.Timestamp(start)
+    else:
+        picked = S.get("start_picker")  # チャートをクリックした結果(前回までの操作)
+        if picked and picked.get("code") == code:
+            start_ts = pd.Timestamp(picked["date"])
+            st.success(f"選択中の開始日: {picked['date']}")
+        else:
+            st.info("右の画面のチャートで、開始したい足をクリック(タップ)してください。")
+    if st.button("この条件で開始 / やり直す", type="primary", width="stretch", disabled=start_ts is None):
+        start_demo(code, start_ts)
         st.rerun()
 
     st.header("② チャート表示")
     shown_tfs, layout_mode, bars, styles = chart_settings()
 
 st.title("🎮 デモ取引")
+if mode == "チャートで選ぶ":
+    with st.expander("📍 開始日をチャートから選ぶ", expanded="demo" not in S):
+        pick_tf = st.radio("時間足", TIMEFRAMES, index=1, horizontal=True, key="pick_tf")
+        st.caption("週足・月足を選んだときは、その足の最終営業日から始まります。ホイールやピンチで拡大縮小、ドラッグで移動できます。")
+        cur = S.get("start_picker")
+        pick_start_date(
+            daily_all, pick_tf, code, f"{code} {names.get(code, '')}",
+            {"日足": 500, "週足": 300, "月足": 200}[pick_tf], styles,
+            selected=cur["date"] if cur and cur.get("code") == code else None,
+        )
 if "demo" not in S:
     st.info("左で銘柄と開始日を選び、「この条件で開始」を押してください。開始日より先のチャートは表示されません。")
     st.stop()
