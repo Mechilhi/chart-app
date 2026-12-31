@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
-from .chart import DEFAULT_SMA_LINES, DEFAULT_WIDTH, SmaStyle
+from .tvchart import DEFAULT_SMA_LINES, DEFAULT_WIDTH, SmaStyle
 from .prices import PRICES_PKL, load_cache, update_prices
 from .universe import DATA_DIR, load_universe
 from .watchlist import FileStore, GitHubStore, Watchlist

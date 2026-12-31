@@ -4,7 +4,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from stockscreener.chart import build_chart
+from stockscreener.tvchart import render_chart
 from stockscreener.ui import chart_settings, get_prices, start_page, user_watchlist
 from stockscreener.watchlist import DEFAULT_FOLDER, Watchlist
 
@@ -76,7 +76,7 @@ with right:
     elif not shown_tfs:
         st.info("表示する時間足を選択してください。")
     else:
-        cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st] * len(shown_tfs)
+        cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st.container() for _ in shown_tfs]
         for col, tf in zip(cols, shown_tfs):
-            col.plotly_chart(build_chart(daily, tf, f"{code} {nm}", bars[tf], styles),
-                             width="stretch", key=f"wl_chart_{tf}")
+            with col:
+                render_chart(daily, tf, f"{code} {nm}", bars[tf], styles)

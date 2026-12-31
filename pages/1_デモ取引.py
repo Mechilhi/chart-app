@@ -8,7 +8,7 @@ from datetime import timedelta
 import pandas as pd
 import streamlit as st
 
-from stockscreener.chart import build_chart
+from stockscreener.tvchart import PriceLine, render_chart
 from stockscreener.trading import Book
 from stockscreener.ui import chart_settings, get_prices, start_page
 from stockscreener.universe import load_universe
@@ -164,16 +164,15 @@ with ctl[1]:
 if not shown_tfs:
     st.info("表示する時間足を選択してください。")
 else:
-    cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st] * len(shown_tfs)
+    cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st.container() for _ in shown_tfs]
+    avg_lines = []
+    if book.long.qty:
+        avg_lines.append(PriceLine(book.long.avg, "#ffffff", "買い平均"))
+    if book.short.qty:
+        avg_lines.append(PriceLine(book.short.avg, "#38bdf8", "売り平均"))
     for col, tf in zip(cols, shown_tfs):
-        fig = build_chart(visible, tf, f"{d['code']} {names.get(d['code'], '')}", bars[tf], styles)
-        if book.long.qty:
-            fig.add_hline(y=book.long.avg, line=dict(color="#ef4444", dash="dash", width=1),
-                          annotation_text="買い平均", annotation_position="top left")
-        if book.short.qty:
-            fig.add_hline(y=book.short.avg, line=dict(color="#38bdf8", dash="dash", width=1),
-                          annotation_text="売り平均", annotation_position="bottom left")
-        col.plotly_chart(fig, width="stretch", key=f"demo_chart_{tf}")
+        with col:
+            render_chart(visible, tf, f"{d['code']} {names.get(d['code'], '')}", bars[tf], styles, avg_lines)
 
 # ---------------- 履歴 ----------------
 h1, h2 = st.columns([1.6, 1])

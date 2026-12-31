@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from stockscreener.chart import build_chart
+from stockscreener.tvchart import render_chart
 from stockscreener.prices import update_prices
 from stockscreener.screening import CONDITIONS, screen
 from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_server, start_page, user_watchlist
@@ -128,7 +128,7 @@ with right:
     if daily is None or not shown_tfs:
         st.info("表示する時間足を選択してください。" if daily is not None else "株価データがありません。")
     else:
-        cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st] * len(shown_tfs)
+        cols = st.columns(len(shown_tfs)) if layout_mode == "横" else [st.container() for _ in shown_tfs]
         for col, tf in zip(cols, shown_tfs):
-            fig = build_chart(daily, tf, f"{code} {name}", bars[tf], styles)
-            col.plotly_chart(fig, width="stretch", key=f"chart_{tf}")
+            with col:
+                render_chart(daily, tf, f"{code} {name}", bars[tf], styles)
