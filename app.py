@@ -5,7 +5,7 @@ import streamlit as st
 
 from stockscreener.tvchart import render_chart
 from stockscreener.prices import update_prices
-from stockscreener.screening import CONDITIONS, screen
+from stockscreener.screening import CONDITIONS, DESCRIPTIONS, screen
 from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_mobile, is_server, start_page, user_watchlist
 from stockscreener.universe import load_universe
 
@@ -64,6 +64,10 @@ with st.sidebar:
     st.header("② スクリーニング")
     screen_tf = st.radio("対象の時間足", TIMEFRAMES, index=0, horizontal=True)
     condition = st.radio("条件", CONDITIONS)
+    st.caption(f"**{condition}**: {DESCRIPTIONS[condition]}")
+    with st.expander("全条件の詳細"):
+        for name in CONDITIONS:
+            st.markdown(f"**{name}**  \n{DESCRIPTIONS[name]}")
     run = st.button("抽出する", type="primary", width="stretch", disabled=have == 0)
 
     st.header("③ チャート表示")
@@ -120,10 +124,10 @@ with right:
         target = new_folder.strip() or folder
         b1, b2 = st.columns(2)
         if b1.button(f"この銘柄を「{target}」に保存", width="stretch"):
-            n = wl.add(target, [(code, name)], note=f"{result['tf']} {result['cond'][:4]}")
+            n = wl.add(target, [(code, name)], note=f"{result['tf']} {result['cond']}")
             st.toast(f"「{target}」に保存しました" if n else f"「{target}」には登録済みです")
         if b2.button(f"抽出結果 {len(df_res)} 件を「{target}」に保存", width="stretch"):
-            n = wl.add(target, list(zip(df_res["コード"], df_res["銘柄名"])), note=f"{result['tf']} {result['cond'][:4]}")
+            n = wl.add(target, list(zip(df_res["コード"], df_res["銘柄名"])), note=f"{result['tf']} {result['cond']}")
             st.toast(f"{n} 件を「{target}」に保存しました(登録済みは除く)")
     if not rows:
         st.caption("一覧から銘柄を選ぶとチャートが切り替わります(現在は先頭の銘柄)。")
