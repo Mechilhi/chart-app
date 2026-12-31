@@ -8,12 +8,12 @@ from datetime import datetime, timedelta, timezone
 
 import streamlit as st
 
-from .chart import CHART_PERIODS, DEFAULT_COLORS, DEFAULT_WIDTH, SmaStyle
+from .chart import DEFAULT_SMA_LINES, DEFAULT_WIDTH, SmaStyle
 from .prices import PRICES_PKL, load_cache, update_prices
 from .universe import DATA_DIR, load_universe
 from .watchlist import FileStore, GitHubStore, Watchlist
 
-TIMEFRAMES = ["月足", "週足", "日足"]
+TIMEFRAMES = ["日足", "週足", "月足"]  # 表示順(チャートは上から日足・週足・月足)
 DEFAULT_BARS = {"月足": 120, "週足": 150, "日足": 250}
 
 
@@ -125,14 +125,17 @@ def chart_settings():
     layout_mode = st.radio("並べ方", ["縦", "横"], horizontal=True)
     bars = {tf: st.number_input(f"{tf}の表示本数", 20, 1000, DEFAULT_BARS[tf], 10) for tf in TIMEFRAMES}
 
-    styles: dict[int, SmaStyle] = {}
+    styles: list[SmaStyle] = []
     with st.expander("移動平均線の設定", expanded=True):
-        for p in CHART_PERIODS:
-            a, b, c = st.columns([2.2, 1, 2.2], vertical_alignment="center")
-            show = a.checkbox(f"SMA{p}", value=True, key=f"sma_show_{p}")
-            color = b.color_picker(f"色{p}", DEFAULT_COLORS[p], key=f"sma_color_{p}", label_visibility="collapsed")
-            width = c.slider(f"太さ{p}", 0.5, 5.0, DEFAULT_WIDTH, 0.5, key=f"sma_w_{p}", label_visibility="collapsed")
-            styles[p] = SmaStyle(show, color, width)
+        st.caption("左から: 表示 / 期間(本数) / 色 / 太さ")
+        for i, (period, color) in enumerate(DEFAULT_SMA_LINES):
+            a, b, c, d = st.columns([0.5, 1.5, 0.8, 1.7], vertical_alignment="center")
+            show = a.checkbox(f"SMA{i + 1}を表示", value=True, key=f"sma_show_{i}", label_visibility="collapsed")
+            p = b.number_input(f"期間{i + 1}", 2, 500, period, 1, key=f"sma_period_{i}",
+                               label_visibility="collapsed")
+            col = c.color_picker(f"色{i + 1}", color, key=f"sma_color_{i}", label_visibility="collapsed")
+            w = d.slider(f"太さ{i + 1}", 0.5, 5.0, DEFAULT_WIDTH, 0.5, key=f"sma_w_{i}", label_visibility="collapsed")
+            styles.append(SmaStyle(int(p), show, col, w))
     return shown_tfs, layout_mode, bars, styles
 
 

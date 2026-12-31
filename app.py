@@ -62,7 +62,7 @@ with st.sidebar:
         st.warning(f"取得できなかった銘柄: {len(st.session_state.failed)} 件")
 
     st.header("② スクリーニング")
-    screen_tf = st.radio("対象の時間足", TIMEFRAMES, index=1, horizontal=True)
+    screen_tf = st.radio("対象の時間足", TIMEFRAMES, index=0, horizontal=True)
     condition = st.radio("条件", CONDITIONS)
     run = st.button("抽出する", type="primary", width="stretch", disabled=have == 0)
 
