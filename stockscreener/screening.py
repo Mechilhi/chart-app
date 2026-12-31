@@ -137,16 +137,34 @@ def check(df: pd.DataFrame, condition: str) -> bool:
     return _CONDITIONS[condition][1](df)
 
 
+MODE_ALL = "すべて満たす"
+MODE_ANY = "いずれかを満たす"
+MODES = [MODE_ALL, MODE_ANY]
+
+
+def check_many(df: pd.DataFrame, conditions: list[str], mode: str = MODE_ALL) -> bool:
+    """複数の条件をまとめて判定する。mode が MODE_ALL なら全て、MODE_ANY ならいずれか。"""
+    results = (check(df, c) for c in conditions)  # 遅延評価で、結果が決まった時点で打ち切る
+    return all(results) if mode == MODE_ALL else any(results)
+
+
+def condition_label(conditions: list[str], mode: str = MODE_ALL) -> str:
+    return (" + " if mode == MODE_ALL else " / ").join(conditions)
+
+
 def screen(
-    universe: pd.DataFrame, prices: dict[str, pd.DataFrame], timeframe: str, condition: str
+    universe: pd.DataFrame, prices: dict[str, pd.DataFrame], timeframe: str,
+    conditions: list[str] | str, mode: str = MODE_ALL,
 ) -> pd.DataFrame:
+    if isinstance(conditions, str):
+        conditions = [conditions]
     rows = []
     for r in universe.itertuples():
         df = prices.get(r.ticker)
         if df is None:
             continue
         tf = resample(df, timeframe)
-        if check(tf, condition):
+        if check_many(tf, conditions, mode):
             last = tf.iloc[-1]
             rows.append({
                 "コード": r.code,

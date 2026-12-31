@@ -5,7 +5,7 @@ import streamlit as st
 
 from stockscreener.tvchart import render_chart
 from stockscreener.prices import update_prices
-from stockscreener.screening import CONDITIONS, DESCRIPTIONS, screen
+from stockscreener.screening import CONDITIONS, DESCRIPTIONS, MODE_ALL, MODES, condition_label, screen
 from stockscreener.ui import TIMEFRAMES, chart_settings, get_prices, is_mobile, is_server, start_page, user_watchlist
 from stockscreener.universe import load_universe
 
@@ -63,12 +63,18 @@ with st.sidebar:
 
     st.header("② スクリーニング")
     screen_tf = st.radio("対象の時間足", TIMEFRAMES, index=0, horizontal=True)
-    condition = st.radio("条件", CONDITIONS)
-    st.caption(f"**{condition}**: {DESCRIPTIONS[condition]}")
+    selected = st.pills("条件(複数選択できます)", CONDITIONS, selection_mode="multi", default=["PPP"]) or []
+    mode = MODE_ALL
+    if len(selected) >= 2:
+        mode = st.radio("複数選んだとき", MODES, horizontal=True, help="「すべて満たす」は絞り込み、「いずれかを満たす」は和集合です")
+    for name in selected:
+        st.caption(f"**{name}**: {DESCRIPTIONS[name]}")
+    if not selected:
+        st.caption("条件を1つ以上選んでください。")
     with st.expander("全条件の詳細"):
         for name in CONDITIONS:
             st.markdown(f"**{name}**  \n{DESCRIPTIONS[name]}")
-    run = st.button("抽出する", type="primary", width="stretch", disabled=have == 0)
+    run = st.button("抽出する", type="primary", width="stretch", disabled=have == 0 or not selected)
 
     st.header("③ チャート表示")
     shown_tfs, layout_mode, bars, styles = chart_settings()
@@ -76,8 +82,8 @@ with st.sidebar:
 # ---------------- 抽出 ----------------
 if run:
     with st.spinner("抽出中..."):
-        res = screen(uni, prices, screen_tf, condition)
-    st.session_state.result = dict(df=res, tf=screen_tf, cond=condition, total=len(uni))
+        res = screen(uni, prices, screen_tf, selected, mode)
+    st.session_state.result = dict(df=res, tf=screen_tf, cond=condition_label(selected, mode), total=len(uni))
 
 result = st.session_state.result
 
