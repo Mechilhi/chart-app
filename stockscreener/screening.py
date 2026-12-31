@@ -44,17 +44,20 @@ def _body_share(o: float, c: float, sma: float, above: bool) -> float:
 
 
 def _hanshin(df: pd.DataFrame, periods: list[int], above: bool) -> bool:
-    """実体の BODY_RATIO 以上が、全ての SMA の上(下)に出ており、前の足ではそれを満たしていない。"""
+    """今の足が陽線(above=True)または陰線(above=False)で、実体の BODY_RATIO 以上が全ての SMA の上(下)に出ている。
+    前の足では、(色は問わず)実体の位置が同じ状態になっていない = 今の足で初めて SMA の上(下)に出た。"""
     need = max(periods) + 1
     if len(df) < need:
         return False
     sma = add_sma(df.tail(need), periods)
 
-    def satisfied(i: int) -> bool:
+    def positioned(i: int) -> bool:
         row = sma.iloc[i]
         return all(_body_share(row["Open"], row["Close"], row[f"SMA{p}"], above) >= BODY_RATIO for p in periods)
 
-    return satisfied(-1) and not satisfied(-2)
+    cur = sma.iloc[-1]
+    right_color = cur["Close"] > cur["Open"] if above else cur["Close"] < cur["Open"]
+    return right_color and positioned(-1) and not positioned(-2)
 
 
 def _sma5_direction(df: pd.DataFrame, up: bool) -> bool:
@@ -88,23 +91,23 @@ _CONDITIONS: dict[str, tuple[str, Callable[[pd.DataFrame], bool]]] = {
         lambda df: _ppp(df, True),
     ),
     "下半身": (
-        f"ローソク足の実体(始値〜終値)のうち、SMA5 より上に出ている部分が実体全体の{_SHARE}以上。"
-        "前の足ではこの条件を満たしていない(今回の足で初めて満たした)。陽線・陰線は問わない。",
+        f"陽線で、ローソク足の実体(始値〜終値)のうち、SMA5 より上に出ている部分が実体全体の{_SHARE}以上。"
+        "前の足では実体がこの位置になっていない(今回の足で初めて SMA5 の上に出た)。前の足の色は問わない。",
         lambda df: _hanshin(df, [5], True),
     ),
     "逆下半身": (
-        f"ローソク足の実体のうち、SMA5 より下に出ている部分が実体全体の{_SHARE}以上。"
-        "前の足ではこの条件を満たしていない。陽線・陰線は問わない。",
+        f"陰線で、ローソク足の実体のうち、SMA5 より下に出ている部分が実体全体の{_SHARE}以上。"
+        "前の足では実体がこの位置になっていない(今回の足で初めて SMA5 の下に出た)。前の足の色は問わない。",
         lambda df: _hanshin(df, [5], False),
     ),
     "W下半身": (
-        f"ローソク足の実体のうち、SMA5 と SMA10 の両方より上に出ている部分が、それぞれ実体全体の{_SHARE}以上。"
-        "前の足では(両方は)満たしていない。",
+        f"陽線で、ローソク足の実体のうち、SMA5 と SMA10 の両方より上に出ている部分が、それぞれ実体全体の{_SHARE}以上。"
+        "前の足では(両方は)その位置になっていない。前の足の色は問わない。",
         lambda df: _hanshin(df, [5, 10], True),
     ),
     "W逆下半身": (
-        f"ローソク足の実体のうち、SMA5 と SMA10 の両方より下に出ている部分が、それぞれ実体全体の{_SHARE}以上。"
-        "前の足では(両方は)満たしていない。",
+        f"陰線で、ローソク足の実体のうち、SMA5 と SMA10 の両方より下に出ている部分が、それぞれ実体全体の{_SHARE}以上。"
+        "前の足では(両方は)その位置になっていない。前の足の色は問わない。",
         lambda df: _hanshin(df, [5, 10], False),
     ),
     "赤上昇": (
