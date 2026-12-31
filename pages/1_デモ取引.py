@@ -15,6 +15,7 @@ from stockscreener.universe import load_universe
 
 st.set_page_config(page_title="デモ取引", page_icon="🎮", layout="wide")
 start_page()
+mobile = is_mobile()
 
 universe = load_universe()
 prices = get_prices(st.session_state.get("price_version", 0))
@@ -136,7 +137,6 @@ at_end = cursor >= len(daily) - 1
 
 # ---------------- 損益サマリー ----------------
 st.subheader(f"{d['code']}  {names.get(d['code'], '')}")
-mobile = is_mobile()
 m = st.columns(5)
 with m[0]:
     row_marker("2x")
